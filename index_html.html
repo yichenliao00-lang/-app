@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="LIFE-OS" />
+  <title>LIFE-OS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            paper: '#FAF8F4',
+            card: '#FFFFFF',
+            subtle: '#F1EFEA',
+            borderline: '#E6E2D8',
+            ink: '#1F1E1C',
+            muted: '#8A857C',
+            accent: '#E07A5F',
+            sage: '#5E8C6A',
+            ochre: '#D4A373',
+          },
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"PingFang TC"', '"Noto Sans TC"', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #FAF8F4;
+      color: #1F1E1C;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Noto Sans TC", sans-serif;
+    }
+    .soft-card {
+      background: #FFFFFF;
+      border: 1px solid #E6E2D8;
+      border-radius: 18px;
+      box-shadow: 0 2px 10px rgba(31, 30, 28, 0.03);
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .safe-bottom {
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row">
+
+  <!-- 桌面/平板 左側導覽列 -->
+  <aside class="hidden md:flex md:flex-col md:w-60 md:shrink-0 bg-card border-r border-borderline p-5 justify-between min-h-screen sticky top-0 h-screen">
+    <div>
+      <div class="mb-8 px-2">
+        <div class="text-[11px] font-semibold tracking-widest text-muted uppercase">Personal</div>
+        <div class="text-xl font-bold tracking-tight text-ink">LIFE-OS</div>
+      </div>
+      <nav id="desktop-nav" class="space-y-1.5"></nav>
+    </div>
+    <div class="space-y-2 pt-4 border-t border-borderline">
+      <button onclick="exportData()" class="w-full py-2.5 px-3 rounded-xl bg-subtle text-ink text-xs font-medium hover:bg-borderline transition-colors">
+        ↓ 匯出 JSON 備份
+      </button>
+      <button onclick="resetData()" class="w-full py-2 px-3 rounded-xl text-xs font-medium text-accent hover:bg-accent/10 transition-colors">
+        清除所有資料
+      </button>
+    </div>
+  </aside>
+
+  <!-- 主內容區 -->
+  <main class="flex-1 min-w-0 p-4 md:p-8 pb-28 md:pb-10 max-w-4xl mx-auto w-full">
+    <div id="app-content"></div>
+  </main>
+
+  <!-- 手機版 底部導覽列 -->
+  <nav id="mobile-nav" class="md:hidden fixed bottom-0 left-0 right-0 bg-card/95 backdrop-blur-md border-t border-borderline grid grid-cols-5 px-2 pt-2 safe-bottom z-40"></nav>
+
+  <!-- 提醒 Toast -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 bg-ink text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50"></div>
+
+  <!-- 隨手日記新增視窗 Modal -->
+  <div id="journal-modal" class="fixed inset-0 bg-black/40 backdrop-blur-xs hidden items-end md:items-center justify-center z-50 p-0 md:p-4">
+    <div class="bg-card w-full md:max-w-md rounded-t-3xl md:rounded-3xl p-5 space-y-4 border border-borderline">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-ink">新增紀錄</h3>
+        <button onclick="closeJournalModal()" class="w-8 h-8 rounded-full bg-subtle text-ink text-sm flex items-center justify-center">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="text-[11px] text-muted block mb-1">日期</label>
+          <input id="j-date" type="date" class="w-full px-3 py-2 rounded-xl bg-subtle/70 border border-borderline text-sm focus:outline-none" />
+        </div>
+        <div>
+          <label class="text-[11px] text-muted block mb-1">時間</label>
+          <input id="j-time" type="time" class="w-full px-3 py-2 rounded-xl bg-subtle/70 border border-borderline text-sm focus:outline-none" />
+        </div>
+      </div>
+      <div>
+        <label class="text-[11px] text-muted block mb-1">標題</label>
+        <input id="j-title" type="text" placeholder="例如：午餐、散步、讀書" class="w-full px-3 py-2.5 rounded-xl bg-subtle/70 border border-borderline text-sm focus:outline-none focus:border-ink" />
+      </div>
+      <div>
+        <label class="text-[11px] text-muted block mb-1">備註</label>
+        <textarea id="j-note" rows="3" placeholder="簡單記一下..." class="w-full px-3 py-2.5 rounded-xl bg-subtle/70 border border-borderline text-sm focus:outline-none focus:border-ink resize-none"></textarea>
+      </div>
+      <div>
+        <label class="text-[11px] text-muted block mb-1">照片（可多選）</label>
+        <input id="j-photos" type="file" accept="image/*" multiple onchange="previewJournalPhotos(event)" class="w-full text-xs text-muted file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-subtle file:text-ink" />
+        <div id="j-photo-preview" class="flex gap-2 mt-2 flex-wrap"></div>
+      </div>
+      <button onclick="saveJournalLog()" class="w-full py-3 rounded-2xl bg-ink text-white text-sm font-semibold">儲存</button>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'LIFE_OS_STATE_V2';
+    const TODAY = formatDateISO(new Date());
+
+    let activeTab = 'dashboard';
+    let selectedJournalDate = TODAY;
+    let pendingJournalPhotos = [];
+    let selectedMealType = '早餐';
+
+    const EXPENSE_CATEGORIES = ['早餐', '午餐', '晚餐', '食物', '衣服', '交通', '學習', '娛樂', '其他'];
+
+    const NAV_ITEMS = [
+      { id: 'dashboard', label: '總覽', icon: '⌂' },
+      { id: 'todo', label: 'TODO', icon: '✓' },
+      { id: 'finance', label: '記帳', icon: '$' },
+      { id: 'diet', label: '飲食', icon: '◐' },
+      { id: 'journal', label: '隨手日記', icon: '◫' },
+    ];
+
+    function formatDateISO(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      el.classList.add('opacity-100');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0');
+      }, 2200);
+    }
+
+    function getSeedData() {
+      return {
+        todos: [
+          { id: 't1', title: '上班', time: '18:00', done: false, notified: false },
+          { id: 't2', title: '整理桌面', time: '', done: true, notified: false }
+        ],
+        habits: [
+          { id: 'h1', name: '喝水 2000ml', streak: 5, doneToday: true },
+          { id: 'h2', name: '閱讀 20 分鐘', streak: 3, doneToday: false }
+        ],
+        expenses: [
+          { id: 'e1', date: TODAY, category: '午餐', note: '雞腿便當', amount: 115 },
+          { id: 'e2', date: TODAY, category: '交通', note: '捷運', amount: 30 }
+        ],
+        savingGoals: [
+          { id: 'g1', name: '夢想基金', current: 12000, target: 50000 }
+        ],
+        dietLogs: [
+          { id: 'd1', date: TODAY, meal: '早餐', name: '蛋餅 + 豆漿', kcal: 420, photo: '' }
+        ],
+        journalLogs: [
+          {
+            id: 'j1',
+            date: TODAY,
+            timeLabel: '09:30',
+            title: '開始新的一天',
+            note: '喝杯溫水，準備今日安排。',
+            photos: []
+          }
+        ]
+      };
+    }
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return getSeedData();
+        const parsed = JSON.parse(raw);
+        return Object.assign(getSeedData(), parsed);
+      } catch {
+        return getSeedData();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        showToast('儲存空間已滿，請減少照片數量');
+      }
+    }
+
+    function getTodayStats() {
+      const doneTodos = state.todos.filter(t => t.done).length;
+      const totalTodos = state.todos.length;
+      const todayExpense = state.expenses
+        .filter(e => e.date === TODAY)
+        .reduce((sum, e) => sum + Number(e.amount || 0), 0);
+      const todayKcal = state.dietLogs
+        .filter(d => d.date === TODAY)
+        .reduce((sum, d) => sum + Number(d.kcal || 0), 0);
+      const todayJournalCount = state.journalLogs.filter(j => j.date === TODAY).length;
+      return { doneTodos, totalTodos, todayExpense, todayKcal, todayJournalCount };
+    }
+
+    function switchTab(tabId) {
+      activeTab = tabId;
+      renderNav();
+      renderContent();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderNav() {
+      const desktop = document.getElementById('desktop-nav');
+      desktop.innerHTML = NAV_ITEMS.map(item => `
+        <button onclick="switchTab('${item.id}')"
+          class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${activeTab === item.id ? 'bg-ink text-white' : 'text-ink/80 hover:bg-subtle'}">
+          <span class="w-5 text-center">${item.icon}</span>
+          <span>${item.label}</span>
+        </button>
+      `).join('');
+
+      const mobile = document.getElementById('mobile-nav');
+      mobile.innerHTML = NAV_ITEMS.map(item => `
+        <button onclick="switchTab('${item.id}')"
+          class="flex flex-col items-center justify-center py-1.5 rounded-xl transition-colors ${activeTab === item.id ? 'text-ink font-bold' : 'text-muted'}">
+          <span class="text-lg leading-none mb-1">${item.icon}</span>
+          <span class="text-[11px]">${item.label}</span>
+        </button>
+      `).join('');
+    }
+
+    function renderContent() {
+      const container = document.getElementById('app-content');
+      if (activeTab === 'dashboard') container.innerHTML = renderDashboard();
+      else if (activeTab === 'todo') container.innerHTML = renderTodoModule();
+      else if (activeTab === 'finance') container.innerHTML = renderFinanceModule();
+      else if (activeTab === 'diet') container.innerHTML = renderDietModule();
+      else if (activeTab === 'journal') container.innerHTML = renderJournalModule();
+    }
+
+    // =========================================================
+    // 1. 總覽 Dashboard
+    // =========================================================
+    function renderDashboard() {
+      const s = getTodayStats();
+      const todayLogs = state.journalLogs
+        .filter(j => j.date === TODAY)
+        .sort((a, b) => (a.timeLabel || '').localeCompare(b.timeLabel || ''));
+
+      return `
+        <div class="space-y-5">
+          <h2 class="text-2xl font-bold tracking-tight text-ink">總覽</h2>
+
+          <!-- LIFE-BOT -->
+          <div class="soft-card p-4 space-y-2.5">
+            <div class="text-xs font-bold text-ink tracking-wide">LIFE-BOT</div>
+            <div class="flex items-center gap-2">
+              <input id="ai-quick-input" type="text" placeholder="例：18:00 上班，午餐 115 元"
+                class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-subtle/70 border border-borderline text-sm focus:outline-none focus:border-ink"
+                onkeydown="if(event.key==='Enter') parseSmartInput()" />
+              <button id="ai-voice-btn" onclick="startVoiceRecognition()"
+                class="px-3 py-2.5 rounded-xl bg-subtle text-ink text-sm shrink-0" title="語音輸入">🎤</button>
+              <button onclick="parseSmartInput()"
+                class="px-4 py-2.5 rounded-xl bg-ink text-white text-sm font-semibold shrink-0">送出</button>
+            </div>
+          </div>
+
+          <!-- 今日數據 -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <button onclick="switchTab('todo')" class="soft-card p-4 text-left hover:border-ink/30 transition-colors">
+              <div class="text-xs text-muted">待辦</div>
+              <div class="text-2xl font-bold text-ink mt-1">${s.doneTodos} / ${s.totalTodos}</div>
+            </button>
+            <button onclick="switchTab('finance')" class="soft-card p-4 text-left hover:border-ink/30 transition-colors">
+              <div class="text-xs text-muted">今日支出</div>
+              <div class="text-2xl font-bold text-ink mt-1">$${s.todayExpense.toLocaleString()}</div>
+            </button>
+            <button onclick="switchTab('diet')" class="soft-card p-4 text-left hover:border-ink/30 transition-colors">
+              <div class="text-xs text-muted">今日熱量</div>
+              <div class="text-2xl font-bold text-ink mt-1">${s.todayKcal}</div>
+            </button>
+            <button onclick="switchTab('journal')" class="soft-card p-4 text-left hover:border-ink/30 transition-colors">
+              <div class="text-xs text-muted">今日紀錄</div>
+              <div class="text-2xl font-bold text-ink mt-1">${s.todayJournalCount}</div>
+            </button>
+          </div>
+
+          <!-- 今日紀錄預覽 -->
+          <div class="soft-card p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-ink">今日紀錄</h3>
+              <button onclick="switchTab('journal')" class="text-xs font-medium text-muted hover:text-ink">查看全部 →</button>
+            </div>
+            <div class="divide-y divide-borderline">
+              ${todayLogs.slice(0, 4).map(log => `
+                <div class="py-2.5 flex items-center gap-3">
+                  <span class="text-xs font-mono text-muted w-11 shrink-0">${escapeHtml(log.timeLabel)}</span>
+                  <span class="text-sm font-medium text-ink truncate">${escapeHtml(log.title)}</span>
+                </div>
+              `).join('') || '<p class="text-xs text-muted py-3 text-center">無紀錄</p>'}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function parseSmartInput() {
+      const input = document.getElementById('ai-quick-input');
+      const text = (input.value || '').trim();
+      if (!text) return;
+
+      let added = [];
+      const parts = text.split(/[，,；;]/).map(s => s.trim()).filter(Boolean);
+
+      parts.forEach(p => {
+        const moneyMatch = p.match(/(\d+)\s*元/);
+        const timeMatch = p.match(/(\d{1,2}:\d{2})/);
+
+        if (moneyMatch) {
+          const amount = Number(moneyMatch[1]);
+          const cat = EXPENSE_CATEGORIES.find(c => p.includes(c)) || '食物';
+          state.expenses.unshift({
+            id: 'e' + Date.now() + Math.random(),
+            date: TODAY,
+            category: cat,
+            note: p.replace(moneyMatch[0], '').trim() || cat,
+            amount
+          });
+          added.push(`記帳 $${amount}`);
+        } else if (timeMatch) {
+          state.todos.unshift({
+            id: 't' + Date.now() + Math.random(),
+            time: timeMatch[1].padStart(5, '0'),
+            title: p.replace(timeMatch[0], '').trim() || '待辦',
+            done: false,
+            notified: false
+          });
+          added.push(`待辦 ${timeMatch[1]}`);
+        } else {
+          state.todos.unshift({
+            id: 't' + Date.now() + Math.random(),
+            time: '',
+            title: p,
+            done: false,
+            notified: false
+          });
+          added.push(`待辦`);
+        }
+      });
+
+      saveState();
+      input.value = '';
+      renderContent();
+      showToast(`已新增：${added.join('、')}`);
+    }
+
+    function startVoiceRecognition() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        showToast('此瀏覽器不支援語音輸入');
+        return;
+      }
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'zh-TW';
+      recognition.interimResults = false;
+      const btn = document.getElementById('ai-voice-btn');
+      btn.textContent = '●';
+      recognition.onresult = e => {
+        document.getElementById('ai-quick-input').value = e.results[0][0].transcript;
+        parseSmartInput();
+      };
+      recognition.onend = () => {
+        if (btn) btn.textContent = '🎤';
+      };
+      recognition.start();
+    }
+
+    // =========================================================
+    // 2. TODO & 習慣
+    // =========================================================
+    function renderTodoModule() {
+      return `
+        <div class="space-y-5">
+          <h2 class="text-2xl font-bold tracking-tight text-ink">TODO & 習慣</h2>
+
+          <div class="soft-card p-4 flex flex-col sm:flex-row gap-2">
+            <input id="todo-time" type="time" class="px-3 py-2.5 rounded-xl bg-subtle/70 border border-borderline text-sm focus:outline-none sm:w-32" />
+            <input id="todo-title" type="text" placeholder="事項（例：上班）"
+              class="flex-1 px-3.5 py-2.5 rounded-xl bg-subtle/70 border border-borderline text-sm focus:outline-none focus:border-ink"
+              onkeydown="if(event.key==='Enter') addTodo()" />
+            <button onclick="addTodo()" class="px-5 py-2.5 rounded-xl bg-ink text-white text-sm font-semibold shrink-0">新增</button>
+          </div>
+
+          <div class="soft-card divide-y divide-borderline">
+            ${state.todos.map(t => `
+              <div class="p-4 flex items-center justify-between gap-3">
+                <button onclick="toggleTodo('${t.id}')" class="flex items-center gap-3 flex-1 text-left min-w-0">
+                  <span class="w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${t.done ? 'bg-sage border-sage text-white text-xs' : 'border-borderline'}">
+                    ${t.done ? '✓' : ''}
+                  </span>
+                  <div class="min-w-0 flex items-center gap-2">
+                    ${t.time ? `<span class="text-xs font-mono px-2 py-0.5 rounded-md bg-subtle text-ink shrink-0">${escapeHtml(t.time)}</span>` : ''}
+                    <span class="text-sm ${t.done ? 'line-through text-muted' : 'text-ink font-medium'} truncate">${escapeHtml(t.title)}</span>
+                  </div>
+                </button>
+                <button onclick="deleteTodo('${t.id}')" class="text-xs text-muted hover:text-accent px-2">刪除</button>
+              </div>
+            `).join('') || '<p class="text-xs text-muted p-6 text-center">無待辦</p>'}
+          </div>
+
+          <!-- 習慣 -->
+          <div class="space-y-3">
+            <h3 class="text-sm font-bold text-ink px-1">習慣</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              ${state.habits.map(h => `
+                <button onclick="toggleHabit('${h.id}')" class="soft-card p-4 flex items-center justify-between text-left transition-colors ${h.doneToday ? 'border-sage' : ''}">
+                  <div>
+                    <div class="text-sm font-semibold text-ink">${escapeHtml(h.name)}</div>
+                    <div class="text-xs text-muted mt-0.5">連續 ${h.streak} 天</div>
+                  </div>
+                  <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs ${h.doneToday ? 'bg-sage text-white' : 'bg-subtle text-muted'}">
+                    ${h.doneToday ? '✓' : '+'}
+                  </span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function addTodo() {
+      const titleEl = document.getElementById('todo-title');
+      const timeEl = document.getElementById('todo-time');
+      const title = titleEl.value.trim();
+      if (!title) return;
+      state.todos.unshift({
+        id: 't' + Date.now(),
+        time: timeEl.value || '',
+        title,
+        done: false,
+        notified: false
+      });
+      saveState();
+      renderContent();
+    }
+
+    function toggleTodo(id) {
+      const item = state.todos.find(t => t.id === id);
+      if (item) item.done = !item.done;
+      saveState();
+      renderContent();
+    }
+
+    function deleteTodo(id) {
+      state.todos = state.todos.filter(t => t.id !== id);
+      saveState();
+      renderContent();
+    }
+
+    function toggleHabit(id) {
+      const h = state.habits.find(x => x.id === id);
+      if (!h) return;
+      h.doneToday = !h.doneToday;
+      h.streak = h.doneToday ? h.streak + 1 : Math.max(0, h.streak - 1);
+      saveState();
+      renderContent();
+    }
+
+    // 定時檢查 TODO 提醒
+    setInterval(() => {
+      const now = new Date();
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      let changed = false;
+      state.todos.forEach(t => {
+        if (!t.done && !t.notified && t.time === hhmm) {
+          t.notified = true;
+          changed = true;
+          if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+          showToast(`提醒：${t.time} ${t.title}`);
+        }
+      });
+      if (changed) saveState();
+    }, 15000);
+
+    // =========================================================
+    // 3. 記帳（純支出 + 存錢目標）
+    // =========================================================
+    function renderFinanceModule() {
+      const total = state.expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+      return `
+        <div class="space-y-5">
+          <div class="flex items-end justify-between">
+            <h2 class="text-2xl font-bold tracking-tight text-ink">記帳</h2>
+            <div class="text-sm font-bold text-ink">總支出 $${total.toLocaleString()}</div>
+          </div>
+
+          <div class="soft-card p-4 space-y-3">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <select id="exp-cat" class="px-3 py-2.5 rounded-xl bg-subtle/70 border border-borderline text-sm focus:outline-none">
+                ${EXPENSE_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('')}
+              </select>
+              <input id="exp-amount" type="number" placeholder="金額" class="px-3 py-2.5 rounded-xl bg-subtle/70 border border-borderline text-sm focus:outline-none" />
+              <input id="exp-note" type="text" placeholder="備註" class="col-span-2 px-3 py-2.5 rounded-xl bg-subtle/70 border border-borderline text-sm focus:outline-none" />
+            </div>
+            <button onclick="addExpense()" class="w-full py-2.5 rounded-xl bg-ink text-white text-sm font-semibold">新增支出</button>
+          </div>
+
+          <!-- 存錢目標 -->
+          <div class="soft-card p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-ink">存錢目標</h3>
+              <button onclick="addSavingGoal()" class="text-xs font-medium text-muted hover:text-ink">+ 新增目標</button>
+            </div>
+            <div class="space-y-3">
+              ${state.savingGoals.map(g => {
+                const pct = Math.min(100, Math.round((g.current / g.target) * 100));
+                return `
+                  <div class="space-y-1.5">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-semibold text-ink">${escapeHtml(g.name)}</span>
+                      <span class="text-muted">$${g.current.toLocaleString()} / $${g.target.toLocaleString()} (${pct}%)</span>
+                    </div>
+                    <div class="w-full h-2.5 rounded-full bg-subtle overflow-hidden">
+                      <div class="h-full bg-sage rounded-full transition-all" style="width:${pct}%"></div>
+                    </div>
+                    <div class="flex justify-end">
+                      <button onclick="depositGoal('${g.id}')" class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-subtle text-ink hover:bg-borderline">+ 存入</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- 支出明細 -->
+          <div class="soft-card divide-y divide-borderline">
+            ${state.expenses.map(e => `
+              <div class="p-4 flex items-center justify-between">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="text-xs px-2 py-1 rounded-lg bg-subtle text-ink shrink-0">${escapeHtml(e.category)}</span>
+                  <div class="min-w-0">
+                    <div class="text-sm font-medium text-ink truncate">${escapeHtml(e.note || e.category)}</div>
+                    <div class="text-[11px] text-muted">${escapeHtml(e.date)}</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-3 shrink-0">
+                  <span class="text-sm font-bold text-ink">-$${Number(e.amount).toLocaleString()}</span>
+                  <button onclick="deleteExpense('${e.id}')" class="text-xs text-muted hover:text-accent">✕</button>
+                </div>
+              </div>
+            `).join('') || '<p class="text-xs text-muted p-6 text-center">無紀錄</p>'}
+          </div>
+        </div>
+      `;
+    }
+
+    function addExpense() {
+      const cat = document.getElementById('exp-cat').value;
+      const amount = Number(document.getElementById('exp-amount').value);
+      const note = document.getElementById('exp-note').value.trim();
+      if (!amount || amount <= 0) return;
+      state.expenses.unshift({
+        id: 'e' + Date.now(),
+        date: TODAY,
+        category: cat,
+        note: note || cat,
+        amount
+      });
+      saveState();
+      renderContent();
+    }
+
+    function deleteExpense(id) {
+      state.expenses = state.expenses.filter(e => e.id !== id);
+      saveState();
+      renderContent();
+    }
+
+    function addSavingGoal() {
+      const name = prompt('目標名稱：');
+      if (!name) return;
+      const target = Number(prompt('目標金額：'));
+      if (!target || target <= 0) return;
+      state.savingGoals.push({ id: 'g' + Date.now(), name, current: 0, target });
+      saveState();
+      renderContent();
+    }
+
+    function depositGoal(id) {
+      const amount = Number(prompt('存入金額：'));
+      if (!amount || amount <= 0) return;
+      const g = state.savingGoals.find(x => x.id === id);
+      if (g) g.current += amount;
+      saveState();
+      renderContent();
+    }
+
+    // =========================================================
+    // 4. 飲食（三餐/點心 + 拍照上傳）
+    // =========================================================
+    function renderDietModule() {
+      const meals = ['早餐', '午餐', '晚餐', '點心'];
+      const todayKcal = state.dietLogs.filter(d => d.date === TODAY).reduce((s, d) => s + Number(d.kcal || 0), 0);
+      return `
+        <div class="space-y-5">
+          <div class="flex items-end justify-between">
+            <h2 class="text-2xl font-bold tracking-tight text-ink">飲食</h2>
+            <div class="text-sm font-bold text-ink">${todayKcal} kcal</div>
+          </div>
+
+          <div class="soft-card p-4 space-y-4">
+            <div class="grid grid-cols-4 gap-2">
+              ${meals.map(m => `
+                <button onclick="selectedMealType='${m}'; renderContent();"
+                  class="py-2 rounded-xl text-sm font-medium transition-colors ${selectedMealType === m ? 'bg-ink text-white' : 'bg-subtle text-ink'}">${m}</button>
+              `).join('')}
+            </div>
+            <label class="flex flex-col items-center justify-center border-2 border-dashed border-borderline rounded-2xl py-8 cursor-pointer hover:bg-subtle/50 transition-colors">
+              <span class="text-2xl mb-1">📷</span>
+              <span class="text-xs font-medium text-muted">拍照或上傳 ${selectedMealType} 照片</span>
+              <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleDietPhoto(event)" />
+            </label>
+          </div>
+
+          <div class="space-y-3">
+            ${state.dietLogs.map(d => `
+              <div class="soft-card p-3 flex items-center gap-3">
+                ${d.photo
+                  ? `<img src="${d.photo}" class="w-16 h-16 rounded-xl object-cover shrink-0 border border-borderline" />`
+                  : `<div class="w-16 h-16 rounded-xl bg-subtle flex items-center justify-center text-xs text-muted shrink-0">${escapeHtml(d.meal)}</div>`
+                }
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="text-[11px] px-2 py-0.5 rounded-md bg-subtle text-ink">${escapeHtml(d.meal)}</span>
+                    <span class="text-[11px] text-muted">${escapeHtml(d.date)}</span>
+                  </div>
+                  <div class="text-sm font-semibold text-ink mt-1 truncate">${escapeHtml(d.name)}</div>
+                  <div class="text-xs text-muted">${d.kcal} kcal</div>
+                </div>
+                <button onclick="deleteDiet('${d.id}')" class="text-xs text-muted hover:text-accent px-2">✕</button>
+              </div>
+            `).join('') || '<p class="text-xs text-muted text-center py-6">無紀錄</p>'}
+          </div>
+        </div>
+      `;
+    }
+
+    function handleDietPhoto(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        const estKcal = selectedMealType === '點心' ? 250 : 520;
+        state.dietLogs.unshift({
+          id: 'd' + Date.now(),
+          date: TODAY,
+          meal: selectedMealType,
+          name: `${selectedMealType}（已拍照）`,
+          kcal: estKcal,
+          photo: e.target.result
+        });
+        saveState();
+        renderContent();
+        showToast(`已紀錄 ${selectedMealType}（約 ${estKcal} kcal）`);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function deleteDiet(id) {
+      state.dietLogs = state.dietLogs.filter(d => d.id !== id);
+      saveState();
+      renderContent();
+    }
+
+    // =========================================================
+    // 5. 隨手日記（TripTrace 風：橫向滑動日期條 + 圓點時間軸 + 多圖）
+    // =========================================================
+    function renderJournalModule() {
+      const dObj = new Date(selectedJournalDate + 'T00:00:00');
+      const month = dObj.getMonth() + 1;
+      const day = dObj.getDate();
+
+      // 產生前後共 31 天供橫向滑動選擇
+      const days = [];
+      const base = new Date(TODAY + 'T00:00:00');
+      const weekNames = ['日', '一', '二', '三', '四', '五', '六'];
+      for (let i = -20; i <= 10; i++) {
+        const cur = new Date(base);
+        cur.setDate(base.getDate() + i);
+        const iso = formatDateISO(cur);
+        days.push({
+          iso,
+          w: weekNames[cur.getDay()],
+          d: cur.getDate()
+        });
+      }
+
+      const logs = state.journalLogs
+        .filter(j => j.date === selectedJournalDate)
+        .sort((a, b) => (a.timeLabel || '').localeCompare(b.timeLabel || ''));
+
+      return `
+        <div class="space-y-5">
+          <!-- 頂部大字日期 + 新增按鈕 -->
+          <div class="flex items-start justify-between">
+            <div>
+              <div class="text-[10px] font-bold tracking-widest text-accent uppercase">JOURNEY LOG</div>
+              <h2 class="text-3xl font-bold tracking-tight text-ink mt-0.5">${month}月${day}日</h2>
+            </div>
+            <button onclick="openJournalModal()" class="w-10 h-10 rounded-full bg-ink text-white text-xl flex items-center justify-center shadow-sm">+</button>
+          </div>
+
+          <!-- 可橫向滑動的日期選擇條 -->
+          <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
+            ${days.map(item => {
+              const active = item.iso === selectedJournalDate;
+              return `
+                <button onclick="selectedJournalDate='${item.iso}'; renderContent();"
+                  class="flex flex-col items-center justify-center min-w-[44px] py-2 rounded-2xl shrink-0 transition-colors ${active ? 'bg-ink text-white' : 'text-ink/70 hover:bg-subtle'}">
+                  <span class="text-[10px] ${active ? 'text-white/75' : 'text-muted'}">${item.w}</span>
+                  <span class="text-sm font-bold mt-0.5">${item.d}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- 極簡時間軸 -->
+          <div class="pt-2">
+            ${logs.length ? logs.map((log, idx) => `
+              <div class="flex gap-3">
+                <div class="w-12 text-right pt-0.5 text-[11px] font-mono text-muted shrink-0">${escapeHtml(log.timeLabel)}</div>
+                <div class="flex flex-col items-center">
+                  <span class="w-2.5 h-2.5 rounded-full bg-accent mt-1.5 shrink-0"></span>
+                  ${idx < logs.length - 1 ? '<span class="w-px flex-1 bg-borderline my-1"></span>' : ''}
+                </div>
+                <div class="flex-1 pb-6 min-w-0">
+                  <div class="flex items-start justify-between gap-2">
+                    <h3 class="text-sm font-bold text-ink">${escapeHtml(log.title)}</h3>
+                    <button onclick="deleteJournalLog('${log.id}')" class="text-[11px] text-muted hover:text-accent shrink-0">✕</button>
+                  </div>
+                  ${log.note ? `<p class="text-xs text-muted mt-1 leading-relaxed whitespace-pre-line">${escapeHtml(log.note)}</p>` : ''}
+                  ${log.photos && log.photos.length ? `
+                    <div class="grid grid-cols-3 gap-2 mt-2.5">
+                      ${log.photos.map(src => `<img src="${src}" class="w-full h-24 rounded-xl object-cover border border-borderline" />`).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+            `).join('') : `<p class="text-xs text-muted text-center py-12">無紀錄，點右上角 + 新增</p>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function openJournalModal() {
+      const now = new Date();
+      document.getElementById('j-date').value = selectedJournalDate;
+      document.getElementById('j-time').value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      document.getElementById('j-title').value = '';
+      document.getElementById('j-note').value = '';
+      document.getElementById('j-photos').value = '';
+      document.getElementById('j-photo-preview').innerHTML = '';
+      pendingJournalPhotos = [];
+      const modal = document.getElementById('journal-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeJournalModal() {
+      const modal = document.getElementById('journal-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function previewJournalPhotos(event) {
+      const files = Array.from(event.target.files || []);
+      const preview = document.getElementById('j-photo-preview');
+      preview.innerHTML = '';
+      pendingJournalPhotos = [];
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          pendingJournalPhotos.push(e.target.result);
+          const img = document.createElement('img');
+          img.src = e.target.result;
+          img.className = 'w-14 h-14 rounded-lg object-cover border border-borderline';
+          preview.appendChild(img);
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function saveJournalLog() {
+      const date = document.getElementById('j-date').value || selectedJournalDate;
+      const timeLabel = document.getElementById('j-time').value || '12:00';
+      const title = document.getElementById('j-title').value.trim();
+      const note = document.getElementById('j-note').value.trim();
+      if (!title) return;
+      state.journalLogs.push({
+        id: 'j' + Date.now(),
+        date,
+        timeLabel,
+        title,
+        note,
+        photos: pendingJournalPhotos.slice()
+      });
+      selectedJournalDate = date;
+      saveState();
+      closeJournalModal();
+      renderContent();
+    }
+
+    function deleteJournalLog(id) {
+      state.journalLogs = state.journalLogs.filter(j => j.id !== id);
+      saveState();
+      renderContent();
+    }
+
+    // =========================================================
+    // 備份與重置
+    // =========================================================
+    function exportData() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `life-os-backup-${TODAY}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function resetData() {
+      if (!confirm('確定清除所有資料？')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      state = getSeedData();
+      renderContent();
+      showToast('已重置');
+    }
+
+    renderNav();
+    renderContent();
+  </script>
+</body>
+</html>
