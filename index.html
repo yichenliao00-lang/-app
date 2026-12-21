@@ -115,8 +115,17 @@
         <textarea id="j-note" rows="3" placeholder="簡單記一下..." class="w-full px-3 py-2.5 rounded-xl bg-subtle/70 border border-borderline text-sm focus:outline-none focus:border-ink resize-none"></textarea>
       </div>
       <div>
-        <label class="text-[11px] text-muted block mb-1">照片（可多選）</label>
-        <input id="j-photos" type="file" accept="image/*" multiple onchange="previewJournalPhotos(event)" class="w-full text-xs text-muted file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-subtle file:text-ink" />
+        <label class="text-[11px] text-muted block mb-1">照片（可拍照或從相簿多選）</label>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-subtle text-ink text-xs font-semibold cursor-pointer hover:bg-borderline transition-colors">
+            <span>📷 拍照</span>
+            <input id="j-camera" type="file" accept="image/*" capture="environment" onchange="previewJournalPhotos(event)" class="hidden" />
+          </label>
+          <label class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-subtle text-ink text-xs font-semibold cursor-pointer hover:bg-borderline transition-colors">
+            <span>🖼 從相簿上傳</span>
+            <input id="j-photos" type="file" accept="image/*" multiple onchange="previewJournalPhotos(event)" class="hidden" />
+          </label>
+        </div>
         <div id="j-photo-preview" class="flex gap-2 mt-2 flex-wrap"></div>
       </div>
       <button onclick="saveJournalLog()" class="w-full py-3 rounded-2xl bg-ink text-white text-sm font-semibold">儲存</button>
@@ -128,6 +137,7 @@
     const TODAY = formatDateISO(new Date());
 
     let activeTab = 'dashboard';
+    let selectedTodoDate = TODAY;
     let selectedJournalDate = TODAY;
     let pendingJournalPhotos = [];
     let selectedMealType = '早餐';
@@ -170,8 +180,8 @@
     function getSeedData() {
       return {
         todos: [
-          { id: 't1', title: '上班', time: '18:00', done: false, notified: false },
-          { id: 't2', title: '整理桌面', time: '', done: true, notified: false }
+          { id: 't1', date: TODAY, title: '上班', time: '18:00', done: false, notified: false },
+          { id: 't2', date: TODAY, title: '整理桌面', time: '', done: true, notified: false }
         ],
         habits: [
           { id: 'h1', name: '喝水 2000ml', streak: 5, doneToday: true },
@@ -222,8 +232,9 @@
     }
 
     function getTodayStats() {
-      const doneTodos = state.todos.filter(t => t.done).length;
-      const totalTodos = state.todos.length;
+      const todayTodos = state.todos.filter(t => (t.date || TODAY) === TODAY);
+      const doneTodos = todayTodos.filter(t => t.done).length;
+      const totalTodos = todayTodos.length;
       const todayExpense = state.expenses
         .filter(e => e.date === TODAY)
         .reduce((sum, e) => sum + Number(e.amount || 0), 0);
@@ -232,6 +243,22 @@
         .reduce((sum, d) => sum + Number(d.kcal || 0), 0);
       const todayJournalCount = state.journalLogs.filter(j => j.date === TODAY).length;
       return { doneTodos, totalTodos, todayExpense, todayKcal, todayJournalCount };
+    }
+
+    function buildDateStripDays() {
+      const days = [];
+      const base = new Date(TODAY + 'T00:00:00');
+      const weekNames = ['日', '一', '二', '三', '四', '五', '六'];
+      for (let i = -20; i <= 10; i++) {
+        const cur = new Date(base);
+        cur.setDate(base.getDate() + i);
+        days.push({
+          iso: formatDateISO(cur),
+          w: weekNames[cur.getDay()],
+          d: cur.getDate()
+        });
+      }
+      return days;
     }
 
     function switchTab(tabId) {
@@ -362,6 +389,7 @@
         } else if (timeMatch) {
           state.todos.unshift({
             id: 't' + Date.now() + Math.random(),
+            date: TODAY,
             time: timeMatch[1].padStart(5, '0'),
             title: p.replace(timeMatch[0], '').trim() || '待辦',
             done: false,
@@ -371,6 +399,7 @@
         } else {
           state.todos.unshift({
             id: 't' + Date.now() + Math.random(),
+            date: TODAY,
             time: '',
             title: p,
             done: false,
@@ -408,12 +437,37 @@
     }
 
     // =========================================================
-    // 2. TODO & 習慣
+    // 2. TODO & 習慣（可橫向滑動選日期 + 習慣可新增/刪除）
     // =========================================================
     function renderTodoModule() {
+      const dObj = new Date(selectedTodoDate + 'T00:00:00');
+      const month = dObj.getMonth() + 1;
+      const day = dObj.getDate();
+      const days = buildDateStripDays();
+      const dayTodos = state.todos.filter(t => (t.date || TODAY) === selectedTodoDate);
+
       return `
         <div class="space-y-5">
-          <h2 class="text-2xl font-bold tracking-tight text-ink">TODO & 習慣</h2>
+          <div class="flex items-start justify-between">
+            <div>
+              <div class="text-[10px] font-bold tracking-widest text-accent uppercase">TODO & HABITS</div>
+              <h2 class="text-3xl font-bold tracking-tight text-ink mt-0.5">${month}月${day}日</h2>
+            </div>
+          </div>
+
+          <!-- 可橫向滑動的日期選擇條 -->
+          <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
+            ${days.map(item => {
+              const active = item.iso === selectedTodoDate;
+              return `
+                <button onclick="selectedTodoDate='${item.iso}'; renderContent();"
+                  class="flex flex-col items-center justify-center min-w-[44px] py-2 rounded-2xl shrink-0 transition-colors ${active ? 'bg-ink text-white' : 'text-ink/70 hover:bg-subtle'}">
+                  <span class="text-[10px] ${active ? 'text-white/75' : 'text-muted'}">${item.w}</span>
+                  <span class="text-sm font-bold mt-0.5">${item.d}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
 
           <div class="soft-card p-4 flex flex-col sm:flex-row gap-2">
             <input id="todo-time" type="time" class="px-3 py-2.5 rounded-xl bg-subtle/70 border border-borderline text-sm focus:outline-none sm:w-32" />
@@ -424,7 +478,7 @@
           </div>
 
           <div class="soft-card divide-y divide-borderline">
-            ${state.todos.map(t => `
+            ${dayTodos.map(t => `
               <div class="p-4 flex items-center justify-between gap-3">
                 <button onclick="toggleTodo('${t.id}')" class="flex items-center gap-3 flex-1 text-left min-w-0">
                   <span class="w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${t.done ? 'bg-sage border-sage text-white text-xs' : 'border-borderline'}">
@@ -437,24 +491,30 @@
                 </button>
                 <button onclick="deleteTodo('${t.id}')" class="text-xs text-muted hover:text-accent px-2">刪除</button>
               </div>
-            `).join('') || '<p class="text-xs text-muted p-6 text-center">無待辦</p>'}
+            `).join('') || '<p class="text-xs text-muted p-6 text-center">這一天目前沒有待辦事項</p>'}
           </div>
 
           <!-- 習慣 -->
           <div class="space-y-3">
-            <h3 class="text-sm font-bold text-ink px-1">習慣</h3>
+            <div class="flex items-center justify-between px-1">
+              <h3 class="text-sm font-bold text-ink">習慣</h3>
+              <button onclick="addHabit()" class="text-xs font-medium text-muted hover:text-ink">+ 新增習慣</button>
+            </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               ${state.habits.map(h => `
-                <button onclick="toggleHabit('${h.id}')" class="soft-card p-4 flex items-center justify-between text-left transition-colors ${h.doneToday ? 'border-sage' : ''}">
-                  <div>
-                    <div class="text-sm font-semibold text-ink">${escapeHtml(h.name)}</div>
-                    <div class="text-xs text-muted mt-0.5">連續 ${h.streak} 天</div>
-                  </div>
-                  <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs ${h.doneToday ? 'bg-sage text-white' : 'bg-subtle text-muted'}">
-                    ${h.doneToday ? '✓' : '+'}
-                  </span>
-                </button>
-              `).join('')}
+                <div class="soft-card p-4 flex items-center justify-between gap-2 transition-colors ${h.doneToday ? 'border-sage' : ''}">
+                  <button onclick="toggleHabit('${h.id}')" class="flex items-center gap-3 flex-1 text-left min-w-0">
+                    <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs shrink-0 ${h.doneToday ? 'bg-sage text-white' : 'bg-subtle text-muted'}">
+                      ${h.doneToday ? '✓' : '+'}
+                    </span>
+                    <div class="min-w-0">
+                      <div class="text-sm font-semibold text-ink truncate">${escapeHtml(h.name)}</div>
+                      <div class="text-xs text-muted mt-0.5">連續 ${h.streak} 天</div>
+                    </div>
+                  </button>
+                  <button onclick="deleteHabit('${h.id}')" class="text-xs text-muted hover:text-accent px-2 py-1 shrink-0" title="刪除習慣">✕</button>
+                </div>
+              `).join('') || '<p class="text-xs text-muted col-span-2 text-center py-4">目前沒有習慣</p>'}
             </div>
           </div>
         </div>
@@ -468,6 +528,7 @@
       if (!title) return;
       state.todos.unshift({
         id: 't' + Date.now(),
+        date: selectedTodoDate,
         time: timeEl.value || '',
         title,
         done: false,
@@ -490,6 +551,19 @@
       renderContent();
     }
 
+    function addHabit() {
+      const name = prompt('新習慣名稱（例如：早起、運動 30 分鐘）：');
+      if (!name || !name.trim()) return;
+      state.habits.push({
+        id: 'h' + Date.now(),
+        name: name.trim(),
+        streak: 0,
+        doneToday: false
+      });
+      saveState();
+      renderContent();
+    }
+
     function toggleHabit(id) {
       const h = state.habits.find(x => x.id === id);
       if (!h) return;
@@ -499,13 +573,20 @@
       renderContent();
     }
 
+    function deleteHabit(id) {
+      state.habits = state.habits.filter(h => h.id !== id);
+      saveState();
+      renderContent();
+      showToast('已刪除習慣');
+    }
+
     // 定時檢查 TODO 提醒
     setInterval(() => {
       const now = new Date();
       const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
       let changed = false;
       state.todos.forEach(t => {
-        if (!t.done && !t.notified && t.time === hhmm) {
+        if (!t.done && !t.notified && t.time === hhmm && (t.date || TODAY) === TODAY) {
           t.notified = true;
           changed = true;
           if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
@@ -551,17 +632,17 @@
                   <div class="space-y-1.5">
                     <div class="flex items-center justify-between text-xs">
                       <span class="font-semibold text-ink">${escapeHtml(g.name)}</span>
-                      <span class="text-muted">$${g.current.toLocaleString()} / $${g.target.toLocaleString()} (${pct}%)</span>
+                      <div class="flex items-center gap-2">
+                        <span class="text-muted">$${g.current.toLocaleString()} / $${g.target.toLocaleString()} (${pct}%)</span>
+                        <button onclick="depositGoal('${g.id}')" class="px-2 py-0.5 rounded-md bg-subtle text-ink font-medium hover:bg-borderline">+ 存入</button>
+                      </div>
                     </div>
-                    <div class="w-full h-2.5 rounded-full bg-subtle overflow-hidden">
+                    <div class="w-full h-2 rounded-full bg-subtle overflow-hidden">
                       <div class="h-full bg-sage rounded-full transition-all" style="width:${pct}%"></div>
-                    </div>
-                    <div class="flex justify-end">
-                      <button onclick="depositGoal('${g.id}')" class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-subtle text-ink hover:bg-borderline">+ 存入</button>
                     </div>
                   </div>
                 `;
-              }).join('')}
+              }).join('') || '<p class="text-xs text-muted text-center py-2">尚無存錢目標</p>'}
             </div>
           </div>
 
@@ -629,7 +710,7 @@
     }
 
     // =========================================================
-    // 4. 飲食（三餐/點心 + 拍照上傳）
+    // 4. 飲食（三餐/點心 + 同時支援拍照與從相簿上傳）
     // =========================================================
     function renderDietModule() {
       const meals = ['早餐', '午餐', '晚餐', '點心'];
@@ -648,11 +729,18 @@
                   class="py-2 rounded-xl text-sm font-medium transition-colors ${selectedMealType === m ? 'bg-ink text-white' : 'bg-subtle text-ink'}">${m}</button>
               `).join('')}
             </div>
-            <label class="flex flex-col items-center justify-center border-2 border-dashed border-borderline rounded-2xl py-8 cursor-pointer hover:bg-subtle/50 transition-colors">
-              <span class="text-2xl mb-1">📷</span>
-              <span class="text-xs font-medium text-muted">拍照或上傳 ${selectedMealType} 照片</span>
-              <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleDietPhoto(event)" />
-            </label>
+            <div class="grid grid-cols-2 gap-2.5">
+              <label class="flex flex-col items-center justify-center border-2 border-dashed border-borderline rounded-2xl py-6 cursor-pointer hover:bg-subtle/50 transition-colors">
+                <span class="text-2xl mb-1">📷</span>
+                <span class="text-xs font-medium text-ink">拍照紀錄 ${selectedMealType}</span>
+                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleDietPhoto(event)" />
+              </label>
+              <label class="flex flex-col items-center justify-center border-2 border-dashed border-borderline rounded-2xl py-6 cursor-pointer hover:bg-subtle/50 transition-colors">
+                <span class="text-2xl mb-1">🖼</span>
+                <span class="text-xs font-medium text-ink">從相簿上傳</span>
+                <input type="file" accept="image/*" class="hidden" onchange="handleDietPhoto(event)" />
+              </label>
+            </div>
           </div>
 
           <div class="space-y-3">
@@ -688,7 +776,7 @@
           id: 'd' + Date.now(),
           date: TODAY,
           meal: selectedMealType,
-          name: `${selectedMealType}（已拍照）`,
+          name: `${selectedMealType}（已上傳）`,
           kcal: estKcal,
           photo: e.target.result
         });
@@ -697,6 +785,7 @@
         showToast(`已紀錄 ${selectedMealType}（約 ${estKcal} kcal）`);
       };
       reader.readAsDataURL(file);
+      event.target.value = '';
     }
 
     function deleteDiet(id) {
@@ -712,21 +801,7 @@
       const dObj = new Date(selectedJournalDate + 'T00:00:00');
       const month = dObj.getMonth() + 1;
       const day = dObj.getDate();
-
-      // 產生前後共 31 天供橫向滑動選擇
-      const days = [];
-      const base = new Date(TODAY + 'T00:00:00');
-      const weekNames = ['日', '一', '二', '三', '四', '五', '六'];
-      for (let i = -20; i <= 10; i++) {
-        const cur = new Date(base);
-        cur.setDate(base.getDate() + i);
-        const iso = formatDateISO(cur);
-        days.push({
-          iso,
-          w: weekNames[cur.getDay()],
-          d: cur.getDate()
-        });
-      }
+      const days = buildDateStripDays();
 
       const logs = state.journalLogs
         .filter(j => j.date === selectedJournalDate)
@@ -791,6 +866,7 @@
       document.getElementById('j-time').value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
       document.getElementById('j-title').value = '';
       document.getElementById('j-note').value = '';
+      document.getElementById('j-camera').value = '';
       document.getElementById('j-photos').value = '';
       document.getElementById('j-photo-preview').innerHTML = '';
       pendingJournalPhotos = [];
@@ -808,8 +884,6 @@
     function previewJournalPhotos(event) {
       const files = Array.from(event.target.files || []);
       const preview = document.getElementById('j-photo-preview');
-      preview.innerHTML = '';
-      pendingJournalPhotos = [];
       files.forEach(file => {
         const reader = new FileReader();
         reader.onload = e => {
@@ -821,6 +895,7 @@
         };
         reader.readAsDataURL(file);
       });
+      event.target.value = '';
     }
 
     function saveJournalLog() {
